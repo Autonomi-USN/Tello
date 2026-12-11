@@ -11,12 +11,15 @@
   <a href="#install-the-package">Install the Package</a> &nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
   <a href="#how-to-run">How to Run</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
   <a href="#troubleshooting">Troubleshooting</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
-  <a href="#possible-bugs">References</a>
+  <a href="#next-features">Next features</a>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;
+  <a href="#references">References</a>
 </p>
 
 <br />
 
 ## About the Project
+
+(For ROS2 packages, [visit here](https://github.com/Autonomi-USN/Tello/tree/ros2))
 
 This project has as objective to create a simple ROS Wrapper for the [DJI Tello Edu](https://djioslo.no/produkt/tello/tello-edu/) drone, enabling the programmers to control the drone through ROS framework. The packages are based on a Python framework.
 
