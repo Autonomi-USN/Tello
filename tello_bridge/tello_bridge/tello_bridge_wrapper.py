@@ -41,7 +41,8 @@ class TelloBridgeNode(Node):
         self.log_data = None
         self.connection_quit = None
         self.landed = True
-        self.handle_img = False
+        self.declare_parameter('enable_video', True)
+        self.handle_img = self.get_parameter('enable_video').get_parameter_value().bool_value
 
         self.tello = tello.Tello()
 
@@ -150,21 +151,40 @@ class TelloBridgeNode(Node):
     def recv_thread(self, drone: tello.Tello) -> None:
         self.get_logger().info("Tello receive data thread started")
         if self.handle_img:
-            self.handle_video_stream(drone)
-        else:
-            self.process_flight_data_loop()
+            threading.Thread(target=self.handle_video_stream, args=[drone], daemon=True).start()
+        self.process_flight_data_loop()
 
     def handle_video_stream(self, drone: tello.Tello) -> None:
         try:
-            
-            pass
+            import av
+            av_error = getattr(av, 'FFmpegError', getattr(av, 'AVError', Exception))
+            container = av.open(drone.get_video_stream(), format='h264')
+            frame_skip = 30
+            for packet in container.demux(video=0):
+                if not self.run_recv_thread:
+                    break
+                try:
+                    frames = packet.decode()
+                except av_error:
+                    continue
+                for frame in frames:
+                    if frame_skip > 0:
+                        frame_skip -= 1
+                        continue
+                    start_time = time.time()
+                    image = frame.to_ndarray(format='bgr24')
+                    self.publish_image(image)
+                    self.new_image = image
+                    time_base = float(frame.time_base) if frame.time_base else 0.0
+                    frame_skip = int((time.time() - start_time) / max(time_base, 1.0 / 60))
         except Exception as ex:
             self.handle_exception(ex)
 
     def process_flight_data_loop(self) -> None:
         try:
-            while True:
+            while self.run_recv_thread:
                 self.process_flight_data()
+                time.sleep(0.02)
         except Exception as ex:
             self.handle_exception(ex)
 
@@ -276,7 +296,16 @@ class TelloBridgeNode(Node):
         self.tello_data_pub.publish(self.data_msg)
 
     def publish_image(self, image: np.ndarray) -> None:
-        pass
+        img_msg = Image()
+        img_msg.header.stamp = self.get_clock().now().to_msg()
+        img_msg.header.frame_id = "camera_link"
+        img_msg.height = image.shape[0]
+        img_msg.width = image.shape[1]
+        img_msg.encoding = "bgr8"
+        img_msg.is_bigendian = 0
+        img_msg.step = image.shape[1] * image.shape[2]
+        img_msg.data = image.tobytes()
+        self.image_pub.publish(img_msg)
         
     @staticmethod    
     def clamp(n: float, minn: float, maxn: float) -> None:

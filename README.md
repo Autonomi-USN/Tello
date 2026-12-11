@@ -69,7 +69,6 @@ $ cd Tello/
 $ git switch feat/student-activity
 ```
 
-
 ## How to Run
 
 The first step after installing all the dependencies in the previous section is to clone the repository and build the packages.
@@ -113,11 +112,9 @@ After that, **/tello_bridge_node** is created. This node publishes all the telem
 
 This node also have a subscriber, named **/cmd_vel**, used to move the robot. you need to publish a Twist message, with the values of translation and rotation of the drone.
 
-
 ### Run controller
 
 After successfully running **/tello_bridge_node**, open a new terminal and run the following commands:
-
 
 ```
 $ cd ~/ros2_ws/
@@ -129,7 +126,6 @@ $ ros2 run tello_control tello_move_drone
 
 To move the drone, implement your desired motions in the `run()` function in `tello_move_drone.py`. To lift the drone off the ground, call `self.send_takeoff()`, and to land, call `self.send_land()`. Between these calls, you can move the drone by calling `self.move()`. The arguments are as follows:
 
-
 ```
 self.move(
   forward=0.5,   # + forward, – backward
@@ -139,6 +135,7 @@ self.move(
   duration=3.0   # seconds moving
 )
 ```
+
 **Note:**  
 All `move()` arguments are automatically limited to [–0.5, 0.5].
 
@@ -155,6 +152,7 @@ $ ros2 action send_goal /tello_takeoff tello_interfaces/action/Takeoff "{}"
 ```
 
 #### Land
+
 ```
 $ cd ~/ros2_ws/
 $ source install/setup.bash
@@ -167,6 +165,51 @@ $ ros2 action send_goal /tello_land tello_interfaces/action/Land "{}"
 
 Battery may be too low
 Wifi may be disconnected
+
+### Enabling Video Stream on WSL2 (`video recv: timeout`)
+
+When running in **WSL2** with default NAT networking, telemetry and commands work (outbound UDP to `192.168.10.1:8889`), but the Tello's unsolicited inbound UDP video stream on port `6038` is dropped by Windows NAT/Firewall, resulting in repeated `Error: video recv: timeout` logs.
+
+To enable video on WSL2 (Windows 11 / WSL 2.0+), perform this one-time setup on the Windows host:
+
+1. **Enable mirrored networking** by creating (or editing) `C:\Users\<YourUsername>\.wslconfig`:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+2. **Allow inbound UDP port `6038` and restart WSL** by opening **Windows PowerShell as Administrator** and running:
+
+```powershell
+New-NetFirewallHyperVRule -Name "WSL-Tello-Video" -DisplayName "WSL Tello Video UDP 6038" -Direction Inbound -VMCreatorId "{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}" -Protocol UDP -LocalPorts 6038 -RemoteAddresses 192.168.10.1 -Action Allow
+New-NetFirewallRule -DisplayName "Tello Video UDP 6038" -Direction Inbound -Protocol UDP -LocalPort 6038 -RemoteAddress 192.168.10.1 -Action Allow
+wsl --shutdown
+```
+
+3. **Verify mirrored networking in WSL** after reopening your Ubuntu terminal while connected to the Tello Wi-Fi:
+
+```bash
+ip addr
+```
+
+You should see a `192.168.10.x` interface directly inside WSL.
+
+4. **Run the bridge and view the camera feed** (in two WSL terminals):
+
+```bash
+# Terminal 1
+source install/setup.bash
+ros2 run tello_bridge tello_bridge_node
+```
+
+```bash
+# Terminal 2
+source install/setup.bash
+ros2 run tello_bridge tello_image_viewer
+```
+
+Press `q` in the OpenCV window to close the viewer. You can also verify the publishing rate with `ros2 topic hz /tello_image`.
 
 ## References
 
