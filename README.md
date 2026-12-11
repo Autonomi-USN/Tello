@@ -1,6 +1,6 @@
 <h1 align="center">
     <img alt="Tello Edu" ttle="Tello Edu" src="https://www.eduporium.com/media/catalog/product/cache/344839f5026348e9ff213e0be9a4da00/t/e/tello_edu_front.png" />
-    <p>Tello Wrapper</p>
+    <p>Tello ROS2 Wrapper</p>
 </h1>
 
 <p align="center">
@@ -23,32 +23,15 @@
 
 This project has as objective to create a simple ROS Wrapper for the [DJI Tello Edu](https://djioslo.no/produkt/tello/tello-edu/) drone, enabling the programmers to control the drone through ROS framework. The packages are based on a Python framework.
 
-The current nodes provides a way to move the drone through topics and send commands as take-off and land as ROS actions.
-
-Currently this only allows to control the drones individually, but one of the features to be developed is the control of a swarm.
-
 ## Packages description
 
-### decawave_position_reciever
+### tello_interfaces
 
-_On going project_ Beacon related code. On going project, so no much info about it :)
-
-### tello_actions
-
-Action Clients for **/tello_takeoff** and **/tello_land**. More actions to be added in future implementations.
+Messages, services and actions related to the Tello operations.
 
 ### tello_bridge
 
-The main package, it generates the node that process commands and logs from Tello. More information about the wrapper package and how to run the node can be found [here](https://github.com/Autonomi-USN/Tello/blob/main/README.md#run-wrapper).
-
-### tello_description
-
-Package with the URDF model of the drone, that can be loaded in RVIZ or Gazebo. The drone model is in the image below.
-More information about how to run this model can be found [here](https://github.com/Autonomi-USN/Tello/blob/main/README.md#load-urdf-model-in-rviz).
-
-<h1 align="center">
-    <img alt="Tello URDF" ttle="Tello URDF" src="https://drive.google.com/uc?export=view&id=162GEslMUVWNZDGODDaUxdm3AxNXjyJdQ" style="width: 650px; max-width: 100%; height: auto" />
-</h1>
+The main package, it generates the node that process commands and logs from Tello.
 
 ## How to Connect with Drone
 
@@ -101,13 +84,13 @@ If a ROS workspace created was not created yet, just run the following commands:
 
 ```
 $ cd ~
-$ mkdir -p ~/catkin_ws/src
+$ mkdir -p ~/ros2_ws/src
 ```
 
-Now paste the packages inside ~/catkin_ws/src. After that, use rosdep to install all the ROS dependencies.
+Now paste the packages inside ~/ros2_ws/src. After that, use rosdep to install all the ROS dependencies.
 
 ```
-$ cd ~/catkin_ws/
+$ cd ~/ros2_ws/
 $ rosdep install --from-paths src --ignore-src -r -y
 ```
 
@@ -116,43 +99,67 @@ Now we can build.
 ### Build
 
 ```
-$ cd ~/catkin_ws/
-$ catkin_make
+$ cd ~/ros2_ws/
+$ colcon build
 ```
 
 ### Run Wrapper
 
 ```
-$ cd ~/catkin_ws/
-$ source devel/setup.bash
-$ rosrun tello_bridge tello_bridge_wrapper.py
+$ cd ~/ros2_ws/
+$ source install/setup.bash
+$ ros2 run tello_bridge tello_bridge_node
 ```
 
-After that, **/tello_bridge_node** is created. This node publishes all the telemetry data in the **/tello_data** topic. The structure of this topic can be found [here](https://github.com/Autonomi-USN/Tello/blob/main/tello_bridge/msg/Tello_data.msg).
+After that, **/tello_bridge_node** is created. This node publishes all the telemetry data in the **/tello_data** topic.
 
-This node also have a subscriber, named **/cmd_vel**, used to move the robot. you need to publish a Twist message, with the values of translation and rotation of the drone. The structure of a Twist message can be found [here](https://docs.ros.org/en/noetic/api/geometry_msgs/html/msg/Twist.html).
+This node also have a subscriber, named **/cmd_vel**, used to move the robot. you need to publish a Twist message, with the values of translation and rotation of the drone.
 
-ROS Actions are used to take-off and land the drone. To take-off, open another terminal and run the command
+### Run controller
 
-```
-$ source devel/setup.bash
-$ rosrun tello_actions tello_takeoff_client
-```
-
-And to land
+After successfully running **/tello_bridge_node**, open a new terminal and run the following commands:
 
 ```
-$ source devel/setup.bash
-$ rosrun tello_actions tello_land_client
+$ cd ~/ros2_ws/
+$ source install/setup.bash
+$ ros2 run tello_control tello_move_drone
 ```
 
-### Load URDF model in RVIZ
+### Control Drone with Python
 
-To open the URDF model of _tello_description_ package you just need to open another terminal and run the following code:
+To move the drone, implement your desired motions in the `run()` function in `tello_move_drone.py`. To lift the drone off the ground, call `self.send_takeoff()`, and to land, call `self.send_land()`. Between these calls, you can move the drone by calling `self.move()`. The arguments are as follows:
 
 ```
-$ source devel/setup.bash
-$ roslaunch urdf_tutorial display.launch model:='$(find tello_description)/urdf/tello.urdf'
+self.move(
+  forward=0.5,   # + forward, – backward
+  lateral=0.0,   # + left,   – right
+  up=0.2,        # + up,       – down
+  turn=0.0,      # + turn left,     – turn right
+  duration=3.0   # seconds moving
+)
+```
+
+**Note:**  
+All `move()` arguments are automatically limited to [–0.5, 0.5].
+
+### Run Actions
+
+You can send commands to the drone directly through the terminal using ROS 2 actions. The takeoff and landing actions can be sent as follows:
+
+#### Take off
+
+```
+$ cd ~/ros2_ws/
+$ source install/setup.bash
+$ ros2 action send_goal /tello_takeoff tello_interfaces/action/Takeoff "{}"
+```
+
+#### Land
+
+```
+$ cd ~/ros2_ws/
+$ source install/setup.bash
+$ ros2 action send_goal /tello_land tello_interfaces/action/Land "{}"
 ```
 
 ## Troubleshooting
@@ -162,15 +169,50 @@ $ roslaunch urdf_tutorial display.launch model:='$(find tello_description)/urdf/
 Battery may be too low
 Wifi may be disconnected
 
-## Next features
+### Enabling Video Stream on WSL2 (`video recv: timeout`)
 
-- [ ] Integrate decawave (see [this branch](https://github.com/Autonomi-USN/Tello/tree/edvart))
-- [ ] Node for the TF of the drone (see [this branch](https://github.com/Autonomi-USN/Tello/tree/edvart))
-- [ ] Perform unit tests in all nodes
-- [ ] Create a config file for all user-defined parameters
-- [ ] Create roslaunch files
-- [ ] Action implementation for more commands
-- [ ] Swarm integration
+When running in **WSL2** with default NAT networking, telemetry and commands work (outbound UDP to `192.168.10.1:8889`), but the Tello's unsolicited inbound UDP video stream on port `6038` is dropped by Windows NAT/Firewall, resulting in repeated `Error: video recv: timeout` logs.
+
+To enable video on WSL2 (Windows 11 / WSL 2.0+), perform this one-time setup on the Windows host:
+
+1. **Enable mirrored networking** by creating (or editing) `C:\Users\<YourUsername>\.wslconfig`:
+
+```ini
+[wsl2]
+networkingMode=mirrored
+```
+
+2. **Allow inbound UDP port `6038` and restart WSL** by opening **Windows PowerShell as Administrator** and running:
+
+```powershell
+New-NetFirewallHyperVRule -Name "WSL-Tello-Video" -DisplayName "WSL Tello Video UDP 6038" -Direction Inbound -VMCreatorId "{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}" -Protocol UDP -LocalPorts 6038 -RemoteAddresses 192.168.10.1 -Action Allow
+New-NetFirewallRule -DisplayName "Tello Video UDP 6038" -Direction Inbound -Protocol UDP -LocalPort 6038 -RemoteAddress 192.168.10.1 -Action Allow
+wsl --shutdown
+```
+
+3. **Verify mirrored networking in WSL** after reopening your Ubuntu terminal while connected to the Tello Wi-Fi:
+
+```bash
+ip addr
+```
+
+You should see a `192.168.10.x` interface directly inside WSL.
+
+4. **Run the bridge and view the camera feed** (in two WSL terminals):
+
+```bash
+# Terminal 1
+source install/setup.bash
+ros2 run tello_bridge tello_bridge_node
+```
+
+```bash
+# Terminal 2
+source install/setup.bash
+ros2 run tello_bridge tello_image_viewer
+```
+
+Press `q` in the OpenCV window to close the viewer. You can also verify the publishing rate with `ros2 topic hz /tello_image`.
 
 ## References
 
@@ -180,7 +222,3 @@ Subscribes:
 Publishes:
 /tello_data
 /tello_image
-
-Actions
-/tello_land
-/tello_takeoff
